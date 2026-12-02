@@ -23,6 +23,7 @@ pub(crate) struct DeviceSession {
     pub(crate) live_milli_ampere_hours: u16,
     pub(crate) voltage_points: Vec<PlotPoint>,
     pub(crate) amperes_points: Vec<PlotPoint>,
+    pub(crate) capacity_points: Vec<PlotPoint>,
     pub(crate) current_device_mode: Option<device::DeviceMode>,
     pub(crate) mode_on: bool,
     pub(crate) log_entries: Vec<LogEntry>,
@@ -49,6 +50,7 @@ impl Default for DeviceSession {
             live_milli_ampere_hours: 0,
             voltage_points: Vec::new(),
             amperes_points: Vec::new(),
+            capacity_points: Vec::new(),
             current_device_mode: None,
             mode_on: false,
             log_entries: Vec::new(),
@@ -98,6 +100,7 @@ impl DeviceSession {
         self.mode_accumulated_secs = Duration::ZERO;
         self.voltage_points.clear();
         self.amperes_points.clear();
+        self.capacity_points.clear();
     }
 
     /// Marks a resumed mode: keeps the accumulated timer and plot history.
@@ -158,6 +161,10 @@ impl DeviceSession {
                 .push(PlotPoint::new(x, self.live_voltage_mv as f64 / 1000.0));
             self.amperes_points
                 .push(PlotPoint::new(x, self.live_current_ma as f64 / 1000.0));
+            self.capacity_points.push(PlotPoint::new(
+                x,
+                self.live_milli_ampere_hours as f64 / 1000.0,
+            ));
         }
     }
 
@@ -182,6 +189,10 @@ impl DeviceSession {
                 .push(PlotPoint::new(x, self.live_voltage_mv as f64 / 1000.0));
             self.amperes_points
                 .push(PlotPoint::new(x, self.live_current_ma as f64 / 1000.0));
+            self.capacity_points.push(PlotPoint::new(
+                x,
+                self.live_milli_ampere_hours as f64 / 1000.0,
+            ));
         }
     }
 
@@ -206,6 +217,10 @@ impl DeviceSession {
                 .push(PlotPoint::new(x, self.live_voltage_mv as f64 / 1000.0));
             self.amperes_points
                 .push(PlotPoint::new(x, self.live_current_ma as f64 / 1000.0));
+            self.capacity_points.push(PlotPoint::new(
+                x,
+                self.live_milli_ampere_hours as f64 / 1000.0,
+            ));
         }
     }
 

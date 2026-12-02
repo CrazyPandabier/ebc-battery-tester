@@ -3,6 +3,8 @@ use crate::api::APIServer;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api::ApiCommand;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::api::StatusResponse;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::device::OutboundFrame;
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::sync::mpsc::Receiver;
@@ -68,6 +70,33 @@ impl MainApp {
 
         app
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn status_response(&self) -> StatusResponse {
+        StatusResponse {
+            is_discharging: self.session.mode_on
+                && matches!(
+                    self.session.current_device_mode,
+                    Some(
+                        crate::device::DeviceMode::DischargeConstantCurrent
+                            | crate::device::DeviceMode::DischargeConstantPower
+                    )
+                ),
+            is_charging: self.session.mode_on
+                && matches!(
+                    self.session.current_device_mode,
+                    Some(crate::device::DeviceMode::ChargeConstantVoltage)
+                ),
+            current: self.session.live_current_ma as f32 / 1000.0,
+            voltage: self.session.live_voltage_mv as f32 / 1000.0,
+            power: (self.session.live_voltage_mv as f32 / 1000.0)
+                * (self.session.live_current_ma as f32 / 1000.0),
+            energy: (self.session.live_voltage_mv as f32)
+                * (self.session.live_milli_ampere_hours as f32)
+                / 1000.0,
+            capacity: self.session.live_milli_ampere_hours as f32 / 1000.0,
+        }
+    }
 }
 
 impl eframe::App for MainApp {
@@ -85,7 +114,7 @@ impl eframe::App for MainApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(rx) = &mut self.api_rx {
+        if let Some(mut rx) = self.api_rx.take() {
             while let Ok(cmd) = rx.try_recv() {
                 match cmd {
                     ApiCommand::Start(frame) => {
@@ -100,8 +129,14 @@ impl eframe::App for MainApp {
                         self.session.send_cmd(OutboundFrame::Stop, ui.ctx());
                         self.session.stop_mode();
                     }
+                    ApiCommand::GetStatus(response_tx) => {
+                        if response_tx.send(self.status_response()).is_err() {
+                            log::debug!("Status request client disconnected");
+                        }
+                    }
                 }
             }
+            self.api_rx = Some(rx);
         }
 
         self.about_window.poll();

@@ -93,3 +93,9 @@ Content-Type: application/json
 ### ---
 ### Stop Constant Voltage Charge
 POST {{host}}/charge/constant-voltage/stop
+
+### ==========================================
+### 4. Status Request
+### ==========================================
+
+GET {{host}}/status

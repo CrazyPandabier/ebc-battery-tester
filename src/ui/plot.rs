@@ -3,6 +3,7 @@ use crate::ui::format_duration;
 use egui_plot::{AxisHints, HPlacement, Legend, Line, Plot, PlotPoint, PlotPoints, VPlacement};
 
 pub(crate) fn ui(session: &DeviceSession, ui: &mut egui::Ui) {
+    let plot_height = ((ui.available_height() - ui.spacing().item_spacing.y) / 2.0).max(0.0);
     let label_formatter = |_s: &str, val: &PlotPoint| {
         format!(
             "{}: {:.3} V, {:.2} A",
@@ -41,12 +42,47 @@ pub(crate) fn ui(session: &DeviceSession, ui: &mut egui::Ui) {
                 .label("Voltage (V) / Current (A)")
                 .placement(HPlacement::Right),
         ])
+        .height(plot_height)
         .show(ui, |plot_ui| {
             plot_ui.line(
                 Line::new("Voltage", PlotPoints::Borrowed(&session.voltage_points)).name("Voltage"),
             );
             plot_ui.line(
                 Line::new("Current", PlotPoints::Borrowed(&session.amperes_points)).name("Current"),
+            );
+        });
+
+    Plot::new("capacity_plot")
+        .legend(
+            Legend::default()
+                .position(egui_plot::Corner::LeftTop)
+                .title("Capacity"),
+        )
+        .label_formatter(|_s: &str, val: &PlotPoint| {
+            format!("{}: {:.3} Ah", format_duration(val.x), val.y)
+        })
+        .custom_x_axes(vec![
+            AxisHints::new_x()
+                .label("Time")
+                .formatter(time_axis_formatter),
+            AxisHints::new_x()
+                .label("Time")
+                .placement(VPlacement::Top)
+                .formatter(time_axis_formatter),
+        ])
+        .custom_y_axes(vec![
+            AxisHints::new_y()
+                .label("Capacity (Ah)")
+                .placement(HPlacement::Left),
+            AxisHints::new_y()
+                .label("Capacity (Ah)")
+                .placement(HPlacement::Right),
+        ])
+        .height(plot_height)
+        .show(ui, |plot_ui| {
+            plot_ui.line(
+                Line::new("Capacity", PlotPoints::Borrowed(&session.capacity_points))
+                    .name("Capacity"),
             );
         });
 }

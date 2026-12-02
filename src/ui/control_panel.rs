@@ -388,6 +388,7 @@ impl ControlPanel {
         if !session.mode_on
             && !session.voltage_points.is_empty()
             && !session.amperes_points.is_empty()
+            && !session.capacity_points.is_empty()
             && ui.button("Export Plot Data").clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .set_title("Save Plot Data as CSV")
@@ -397,6 +398,7 @@ impl ControlPanel {
             match Self::export_to_csv(
                 &session.voltage_points,
                 &session.amperes_points,
+                &session.capacity_points,
                 if let Some(path) = path.to_str() {
                     path
                 } else {
@@ -424,6 +426,7 @@ impl ControlPanel {
     fn export_to_csv(
         voltage_points: &[PlotPoint],
         amperes_points: &[PlotPoint],
+        capacity_points: &[PlotPoint],
         path: &str,
     ) -> std::io::Result<()> {
         //if file name extension is not .csv, add it
@@ -435,10 +438,14 @@ impl ControlPanel {
 
         let mut file = File::create(path)?;
 
-        writeln!(file, "Time (s),Voltage (V),Current (A)")?;
+        writeln!(file, "Time (s),Voltage (V),Current (A),Capacity (Ah)")?;
 
-        for (v, a) in voltage_points.iter().zip(amperes_points.iter()) {
-            writeln!(file, "{}, {}, {}", v.x, v.y, a.y)?;
+        for (i, voltage_point) in voltage_points.iter().enumerate() {
+            let time = voltage_point.x;
+            let voltage = voltage_point.y;
+            let current = amperes_points.get(i).map_or(0.0, |p| p.y);
+            let capacity = capacity_points.get(i).map_or(0.0, |p| p.y);
+            writeln!(file, "{time},{voltage},{current},{capacity}")?;
         }
 
         Ok(())

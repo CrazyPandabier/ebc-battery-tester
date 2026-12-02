@@ -2,16 +2,22 @@ use crate::device;
 use crate::device::OutboundFrame;
 
 use axum::extract::State;
-use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::post};
-use serde::Deserialize;
-use tokio::sync::mpsc::Sender;
+use axum::{
+    Json, Router,
+    http::StatusCode,
+    response::IntoResponse,
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc::Sender, oneshot};
 
 // Define the commands the server can send to the main egui thread
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum ApiCommand {
     Start(OutboundFrame),
     Continue(OutboundFrame),
     Stop,
+    GetStatus(oneshot::Sender<StatusResponse>),
 }
 
 #[derive(Deserialize)]
@@ -37,6 +43,17 @@ struct ConstantVoltageRequest {
     pub charge_cutoff_current: f32,
 }
 
+#[derive(Debug, Serialize)]
+pub(crate) struct StatusResponse {
+    pub is_discharging: bool,
+    pub is_charging: bool,
+    pub current: f32,
+    pub voltage: f32,
+    pub power: f32,
+    pub energy: f32,
+    pub capacity: f32,
+}
+
 pub type ApiSender = Sender<ApiCommand>;
 
 pub struct APIServer {
@@ -57,6 +74,8 @@ impl APIServer {
             // --- Constant Voltage (CV) Charge Control ---
             .route("/charge/constant-voltage/start", post(Self::start_cv))
             .route("/charge/constant-voltage/stop", post(Self::stop_cv))
+            // Status of battery tester
+            .route("/status", get(Self::get_status))
             .with_state(tx); // Pass the channel sender as state instead of SharedSession
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
@@ -148,5 +167,28 @@ impl APIServer {
     async fn stop_cv(State(tx): State<ApiSender>) -> impl IntoResponse {
         drop(tx.send(ApiCommand::Stop).await);
         StatusCode::OK
+    }
+
+    async fn get_status(
+        State(tx): State<ApiSender>,
+    ) -> Result<Json<StatusResponse>, (StatusCode, &'static str)> {
+        let (response_tx, response_rx) = oneshot::channel();
+        tx.send(ApiCommand::GetStatus(response_tx))
+            .await
+            .map_err(|error| {
+                log::error!("Failed to send status request to the application: {error}");
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The application is not available",
+                )
+            })?;
+
+        response_rx.await.map(Json).map_err(|error| {
+            log::error!("Failed to receive status from the application: {error}");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The application did not provide a status",
+            )
+        })
     }
 }
